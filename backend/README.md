@@ -58,7 +58,7 @@ Crie o arquivo `.env` na raiz do backend:
 
 ```env
 # MongoDB Connection
-DATABASE_URL=mongodb+srv://dsm3:robs123@cluster0.mtnov5a.mongodb.net/coworking
+DATABASE_URL="mongodb+srv://usuario:senha@cluster0.mtnov5a.mongodb.net/nome-do-banco?retryWrites=true&w=majority"
 
 # JWT Configuration
 JWT_SECRET=your-super-secret-jwt-key-change-this-in-production
@@ -90,7 +90,7 @@ npx prisma db push
 ### MongoDB Atlas
 
 1. Acesse [MongoDB Atlas](https://www.mongodb.com/cloud/atlas)
-2. Login: `dsm3 / robs123`
+2. Login: `usuario / senha`
 3. Verifique a connection string no `.env`
 
 ### JWT Secret
