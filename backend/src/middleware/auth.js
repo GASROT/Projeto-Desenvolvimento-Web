@@ -1,10 +1,10 @@
-const jwt = require('jsonwebtoken');
-const User = require('../models/User');
+import jwt from 'jsonwebtoken';
+import prisma from '../config/prisma.js';
 
 /**
  * Protect routes — requires a valid JWT in the Authorization header.
  */
-const protect = async (req, res, next) => {
+export const protect = async (req, res, next) => {
   let token;
 
   if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
@@ -17,7 +17,10 @@ const protect = async (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = await User.findById(decoded.id).select('-password');
+    req.user = await prisma.user.findUnique({
+      where: { id: decoded.id },
+      select: { id: true, name: true, email: true, role: true, isActive: true }
+    });
 
     if (!req.user || !req.user.isActive) {
       return res.status(401).json({ success: false, message: 'User not found or inactive.' });
@@ -33,7 +36,7 @@ const protect = async (req, res, next) => {
  * Restrict access to specific roles.
  * Usage: authorize('admin') or authorize('admin', 'member')
  */
-const authorize = (...roles) => {
+export const authorize = (...roles) => {
   return (req, res, next) => {
     if (!roles.includes(req.user.role)) {
       return res.status(403).json({
@@ -44,5 +47,3 @@ const authorize = (...roles) => {
     next();
   };
 };
-
-module.exports = { protect, authorize };
