@@ -1,16 +1,18 @@
-const Resource = require('../models/Resource');
+import prisma from '../config/prisma.js';
 
 // @desc    Get all resources (with optional filters)
 // @route   GET /api/resources
 // @access  Private
-exports.getResources = async (req, res, next) => {
+export const getResources = async (req, res, next) => {
   try {
-    const filter = {};
-    if (req.query.type) filter.type = req.query.type;
-    if (req.query.status) filter.status = req.query.status;
-    filter.isActive = true;
+    const where = { isActive: true };
+    if (req.query.type) where.type = req.query.type;
+    if (req.query.status) where.status = req.query.status;
 
-    const resources = await Resource.find(filter).sort({ type: 1, name: 1 });
+    const resources = await prisma.resource.findMany({
+      where,
+      orderBy: [{ type: 'asc' }, { name: 'asc' }]
+    });
     res.json({ success: true, count: resources.length, data: resources });
   } catch (error) {
     next(error);
@@ -20,9 +22,9 @@ exports.getResources = async (req, res, next) => {
 // @desc    Get single resource
 // @route   GET /api/resources/:id
 // @access  Private
-exports.getResource = async (req, res, next) => {
+export const getResource = async (req, res, next) => {
   try {
-    const resource = await Resource.findById(req.params.id);
+    const resource = await prisma.resource.findUnique({ where: { id: req.params.id } });
     if (!resource) return res.status(404).json({ success: false, message: 'Resource not found.' });
     res.json({ success: true, data: resource });
   } catch (error) {
@@ -33,9 +35,30 @@ exports.getResource = async (req, res, next) => {
 // @desc    Create resource
 // @route   POST /api/resources
 // @access  Private/Admin
-exports.createResource = async (req, res, next) => {
+export const createResource = async (req, res, next) => {
   try {
-    const resource = await Resource.create(req.body);
+    const { name, type, description, capacity, floor, locationLabel, hourlyRate, dailyRate, amenities } = req.body;
+
+    // Validar campos obrigatórios
+    if (!name || !type) {
+      return res.status(400).json({ success: false, message: 'Name and type are required.' });
+    }
+
+    const resource = await prisma.resource.create({
+      data: {
+        name,
+        type,
+        description: description || null,
+        capacity: capacity || 1,
+        floor: floor || null,
+        locationLabel: locationLabel || null,
+        hourlyRate: hourlyRate || 0,
+        dailyRate: dailyRate || 0,
+        amenities: amenities || [],
+        status: 'available',
+        isActive: true
+      }
+    });
     res.status(201).json({ success: true, data: resource });
   } catch (error) {
     next(error);
@@ -45,13 +68,12 @@ exports.createResource = async (req, res, next) => {
 // @desc    Update resource
 // @route   PUT /api/resources/:id
 // @access  Private/Admin
-exports.updateResource = async (req, res, next) => {
+export const updateResource = async (req, res, next) => {
   try {
-    const resource = await Resource.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
-      runValidators: true,
+    const resource = await prisma.resource.update({
+      where: { id: req.params.id },
+      data: req.body
     });
-    if (!resource) return res.status(404).json({ success: false, message: 'Resource not found.' });
     res.json({ success: true, data: resource });
   } catch (error) {
     next(error);
@@ -61,14 +83,12 @@ exports.updateResource = async (req, res, next) => {
 // @desc    Delete (deactivate) resource
 // @route   DELETE /api/resources/:id
 // @access  Private/Admin
-exports.deleteResource = async (req, res, next) => {
+export const deleteResource = async (req, res, next) => {
   try {
-    const resource = await Resource.findByIdAndUpdate(
-      req.params.id,
-      { isActive: false },
-      { new: true }
-    );
-    if (!resource) return res.status(404).json({ success: false, message: 'Resource not found.' });
+    const resource = await prisma.resource.update({
+      where: { id: req.params.id },
+      data: { isActive: false }
+    });
     res.json({ success: true, message: 'Resource deactivated.' });
   } catch (error) {
     next(error);

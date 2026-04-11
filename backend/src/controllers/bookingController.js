@@ -1,27 +1,35 @@
-const Booking = require('../models/Booking');
-const Resource = require('../models/Resource');
+import prisma from '../config/prisma.js';
 
 /**
  * Check if the given resource has a conflicting booking in the requested time window.
  */
 const hasConflict = async (resourceId, startTime, endTime, excludeId = null) => {
-  const query = {
-    resource: resourceId,
-    status: { $in: ['pending', 'confirmed'] },
-    $or: [{ startTime: { $lt: endTime }, endTime: { $gt: startTime } }],
-  };
-  if (excludeId) query._id = { $ne: excludeId };
-  return await Booking.exists(query);
+  const bookings = await prisma.booking.findMany({
+    where: {
+      resourceId,
+      status: { in: ['pending', 'confirmed'] },
+      OR: [
+        { startTime: { lt: endTime }, endTime: { gt: startTime } }
+      ],
+      ...(excludeId && { id: { not: excludeId } })
+    }
+  });
+  return bookings.length > 0;
 };
 
 // @desc    Create a booking
 // @route   POST /api/bookings
 // @access  Private/Member
-exports.createBooking = async (req, res, next) => {
+export const createBooking = async (req, res, next) => {
   try {
-    const { resource: resourceId, startTime, endTime, notes, services } = req.body;
+    const { resourceId, startTime, endTime, notes, services } = req.body;
 
-    const resource = await Resource.findById(resourceId);
+    // Validar campos obrigatórios
+    if (!resourceId || !startTime || !endTime) {
+      return res.status(400).json({ success: false, message: 'resourceId, startTime, and endTime are required.' });
+    }
+
+    const resource = await prisma.resource.findUnique({ where: { id: resourceId } });
     if (!resource || !resource.isActive) {
       return res.status(404).json({ success: false, message: 'Resource not found.' });
     }
@@ -36,14 +44,26 @@ exports.createBooking = async (req, res, next) => {
     const basePrice = hours * resource.hourlyRate;
     const servicesTotal = (services || []).reduce((sum, s) => sum + s.price * (s.quantity || 1), 0);
 
-    const booking = await Booking.create({
-      member: req.user._id,
-      resource: resourceId,
-      startTime,
-      endTime,
-      notes,
-      services,
-      totalPrice: basePrice + servicesTotal,
+    const booking = await prisma.booking.create({
+      data: {
+        memberId: req.user.id,
+        resourceId,
+        startTime: new Date(startTime),
+        endTime: new Date(endTime),
+        notes,
+        totalPrice: basePrice + servicesTotal,
+        services: {
+          create: (services || []).map(s => ({
+            name: s.name,
+            price: s.price,
+            quantity: s.quantity || 1
+          }))
+        }
+      },
+      include: {
+        member: { select: { name: true, email: true } },
+        resource: { select: { name: true, type: true } }
+      }
     });
 
     res.status(201).json({ success: true, data: booking });
@@ -55,16 +75,20 @@ exports.createBooking = async (req, res, next) => {
 // @desc    Get all bookings (admin sees all; members see their own)
 // @route   GET /api/bookings
 // @access  Private
-exports.getBookings = async (req, res, next) => {
+export const getBookings = async (req, res, next) => {
   try {
-    const filter = req.user.role === 'admin' ? {} : { member: req.user._id };
-    if (req.query.status) filter.status = req.query.status;
-    if (req.query.resource) filter.resource = req.query.resource;
+    const where = req.user.role === 'admin' ? {} : { memberId: req.user.id };
+    if (req.query.status) where.status = req.query.status;
+    if (req.query.resource) where.resourceId = req.query.resource;
 
-    const bookings = await Booking.find(filter)
-      .populate('member', 'name email')
-      .populate('resource', 'name type locationLabel')
-      .sort({ startTime: -1 });
+    const bookings = await prisma.booking.findMany({
+      where,
+      include: {
+        member: { select: { name: true, email: true } },
+        resource: { select: { name: true, type: true, locationLabel: true } }
+      },
+      orderBy: { startTime: 'desc' }
+    });
 
     res.json({ success: true, count: bookings.length, data: bookings });
   } catch (error) {
@@ -75,16 +99,20 @@ exports.getBookings = async (req, res, next) => {
 // @desc    Get single booking
 // @route   GET /api/bookings/:id
 // @access  Private
-exports.getBooking = async (req, res, next) => {
+export const getBooking = async (req, res, next) => {
   try {
-    const booking = await Booking.findById(req.params.id)
-      .populate('member', 'name email')
-      .populate('resource', 'name type locationLabel hourlyRate');
+    const booking = await prisma.booking.findUnique({
+      where: { id: req.params.id },
+      include: {
+        member: { select: { name: true, email: true } },
+        resource: { select: { name: true, type: true, locationLabel: true, hourlyRate: true } }
+      }
+    });
 
     if (!booking) return res.status(404).json({ success: false, message: 'Booking not found.' });
 
     // Members can only access their own bookings
-    if (req.user.role !== 'admin' && booking.member._id.toString() !== req.user._id.toString()) {
+    if (req.user.role !== 'admin' && booking.memberId !== req.user.id) {
       return res.status(403).json({ success: false, message: 'Not authorized.' });
     }
 
@@ -97,12 +125,12 @@ exports.getBooking = async (req, res, next) => {
 // @desc    Cancel a booking
 // @route   PATCH /api/bookings/:id/cancel
 // @access  Private
-exports.cancelBooking = async (req, res, next) => {
+export const cancelBooking = async (req, res, next) => {
   try {
-    const booking = await Booking.findById(req.params.id);
+    const booking = await prisma.booking.findUnique({ where: { id: req.params.id } });
     if (!booking) return res.status(404).json({ success: false, message: 'Booking not found.' });
 
-    if (req.user.role !== 'admin' && booking.member.toString() !== req.user._id.toString()) {
+    if (req.user.role !== 'admin' && booking.memberId !== req.user.id) {
       return res.status(403).json({ success: false, message: 'Not authorized.' });
     }
 
@@ -110,10 +138,12 @@ exports.cancelBooking = async (req, res, next) => {
       return res.status(400).json({ success: false, message: `Booking is already ${booking.status}.` });
     }
 
-    booking.status = 'cancelled';
-    await booking.save();
+    const updated = await prisma.booking.update({
+      where: { id: req.params.id },
+      data: { status: 'cancelled' }
+    });
 
-    res.json({ success: true, data: booking });
+    res.json({ success: true, data: updated });
   } catch (error) {
     next(error);
   }
@@ -122,15 +152,13 @@ exports.cancelBooking = async (req, res, next) => {
 // @desc    Update booking status (admin only)
 // @route   PATCH /api/bookings/:id/status
 // @access  Private/Admin
-exports.updateBookingStatus = async (req, res, next) => {
+export const updateBookingStatus = async (req, res, next) => {
   try {
     const { status } = req.body;
-    const booking = await Booking.findByIdAndUpdate(
-      req.params.id,
-      { status },
-      { new: true, runValidators: true }
-    );
-    if (!booking) return res.status(404).json({ success: false, message: 'Booking not found.' });
+    const booking = await prisma.booking.update({
+      where: { id: req.params.id },
+      data: { status }
+    });
     res.json({ success: true, data: booking });
   } catch (error) {
     next(error);

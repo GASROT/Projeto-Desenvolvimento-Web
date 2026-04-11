@@ -1,13 +1,15 @@
-const User = require('../models/User');
+import prisma from '../config/prisma.js';
 
 // @desc    Get all members
 // @route   GET /api/members
 // @access  Private/Admin
-exports.getMembers = async (req, res, next) => {
+export const getMembers = async (req, res, next) => {
   try {
-    const members = await User.find({ role: 'member' })
-      .populate('membership', 'name price billingCycle')
-      .sort({ createdAt: -1 });
+    const members = await prisma.user.findMany({
+      where: { role: 'member' },
+      include: { membership: { select: { name: true, price: true, billingCycle: true } } },
+      orderBy: { createdAt: 'desc' }
+    });
     res.json({ success: true, count: members.length, data: members });
   } catch (error) {
     next(error);
@@ -17,12 +19,13 @@ exports.getMembers = async (req, res, next) => {
 // @desc    Get member directory (public profile data)
 // @route   GET /api/members/directory
 // @access  Private
-exports.getMemberDirectory = async (req, res, next) => {
+export const getMemberDirectory = async (req, res, next) => {
   try {
-    const members = await User.find({ role: 'member', isActive: true })
-      .select('name avatar membership')
-      .populate('membership', 'name')
-      .sort({ name: 1 });
+    const members = await prisma.user.findMany({
+      where: { role: 'member', isActive: true },
+      select: { name: true, avatar: true, membership: { select: { name: true } } },
+      orderBy: { name: 'asc' }
+    });
     res.json({ success: true, count: members.length, data: members });
   } catch (error) {
     next(error);
@@ -32,9 +35,12 @@ exports.getMemberDirectory = async (req, res, next) => {
 // @desc    Get single member
 // @route   GET /api/members/:id
 // @access  Private/Admin
-exports.getMember = async (req, res, next) => {
+export const getMember = async (req, res, next) => {
   try {
-    const member = await User.findById(req.params.id).populate('membership', 'name price billingCycle');
+    const member = await prisma.user.findUnique({
+      where: { id: req.params.id },
+      include: { membership: { select: { name: true, price: true, billingCycle: true } } }
+    });
     if (!member || member.role !== 'member') {
       return res.status(404).json({ success: false, message: 'Member not found.' });
     }
@@ -47,16 +53,15 @@ exports.getMember = async (req, res, next) => {
 // @desc    Update member (admin)
 // @route   PUT /api/members/:id
 // @access  Private/Admin
-exports.updateMember = async (req, res, next) => {
+export const updateMember = async (req, res, next) => {
   try {
-    // Prevent role escalation through this route
+    // Prevent role escalation and password change through this route
     delete req.body.password;
 
-    const member = await User.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
-      runValidators: true,
+    const member = await prisma.user.update({
+      where: { id: req.params.id },
+      data: req.body
     });
-    if (!member) return res.status(404).json({ success: false, message: 'Member not found.' });
     res.json({ success: true, data: member });
   } catch (error) {
     next(error);
@@ -66,18 +71,20 @@ exports.updateMember = async (req, res, next) => {
 // @desc    Deactivate / activate member
 // @route   PATCH /api/members/:id/toggle-status
 // @access  Private/Admin
-exports.toggleMemberStatus = async (req, res, next) => {
+export const toggleMemberStatus = async (req, res, next) => {
   try {
-    const member = await User.findById(req.params.id);
+    const member = await prisma.user.findUnique({ where: { id: req.params.id } });
     if (!member) return res.status(404).json({ success: false, message: 'Member not found.' });
 
-    member.isActive = !member.isActive;
-    await member.save();
+    const updated = await prisma.user.update({
+      where: { id: req.params.id },
+      data: { isActive: !member.isActive }
+    });
 
     res.json({
       success: true,
-      message: `Member ${member.isActive ? 'activated' : 'deactivated'}.`,
-      data: { id: member._id, isActive: member.isActive },
+      message: `Member ${updated.isActive ? 'activated' : 'deactivated'}.`,
+      data: { id: updated.id, isActive: updated.isActive },
     });
   } catch (error) {
     next(error);

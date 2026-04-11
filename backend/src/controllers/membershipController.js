@@ -1,12 +1,14 @@
-const Membership = require('../models/Membership');
-const User = require('../models/User');
+import prisma from '../config/prisma.js';
 
 // @desc    Get all membership tiers
 // @route   GET /api/memberships
 // @access  Public
-exports.getMemberships = async (req, res, next) => {
+export const getMemberships = async (req, res, next) => {
   try {
-    const memberships = await Membership.find({ isActive: true }).sort({ price: 1 });
+    const memberships = await prisma.membership.findMany({
+      where: { isActive: true },
+      orderBy: { price: 'asc' }
+    });
     res.json({ success: true, count: memberships.length, data: memberships });
   } catch (error) {
     next(error);
@@ -16,9 +18,9 @@ exports.getMemberships = async (req, res, next) => {
 // @desc    Get single membership tier
 // @route   GET /api/memberships/:id
 // @access  Public
-exports.getMembership = async (req, res, next) => {
+export const getMembership = async (req, res, next) => {
   try {
-    const membership = await Membership.findById(req.params.id);
+    const membership = await prisma.membership.findUnique({ where: { id: req.params.id } });
     if (!membership) return res.status(404).json({ success: false, message: 'Membership not found.' });
     res.json({ success: true, data: membership });
   } catch (error) {
@@ -29,9 +31,28 @@ exports.getMembership = async (req, res, next) => {
 // @desc    Create membership tier
 // @route   POST /api/memberships
 // @access  Private/Admin
-exports.createMembership = async (req, res, next) => {
+export const createMembership = async (req, res, next) => {
   try {
-    const membership = await Membership.create(req.body);
+    const { name, description, price, billingCycle, resourceType, bookingHoursPerMonth, meetingRoomCredits, amenities } = req.body;
+
+    // Validar campos obrigatórios
+    if (!name || !price) {
+      return res.status(400).json({ success: false, message: 'Name and price are required.' });
+    }
+
+    const membership = await prisma.membership.create({
+      data: {
+        name,
+        description: description || null,
+        price: parseFloat(price),
+        billingCycle: billingCycle || 'monthly',
+        resourceType: resourceType || 'hot_desk',
+        bookingHoursPerMonth: bookingHoursPerMonth || 0,
+        meetingRoomCredits: meetingRoomCredits || 0,
+        amenities: amenities || [],
+        isActive: true
+      }
+    });
     res.status(201).json({ success: true, data: membership });
   } catch (error) {
     next(error);
@@ -41,13 +62,12 @@ exports.createMembership = async (req, res, next) => {
 // @desc    Update membership tier
 // @route   PUT /api/memberships/:id
 // @access  Private/Admin
-exports.updateMembership = async (req, res, next) => {
+export const updateMembership = async (req, res, next) => {
   try {
-    const membership = await Membership.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
-      runValidators: true,
+    const membership = await prisma.membership.update({
+      where: { id: req.params.id },
+      data: req.body
     });
-    if (!membership) return res.status(404).json({ success: false, message: 'Membership not found.' });
     res.json({ success: true, data: membership });
   } catch (error) {
     next(error);
@@ -57,14 +77,12 @@ exports.updateMembership = async (req, res, next) => {
 // @desc    Delete (deactivate) membership tier
 // @route   DELETE /api/memberships/:id
 // @access  Private/Admin
-exports.deleteMembership = async (req, res, next) => {
+export const deleteMembership = async (req, res, next) => {
   try {
-    const membership = await Membership.findByIdAndUpdate(
-      req.params.id,
-      { isActive: false },
-      { new: true }
-    );
-    if (!membership) return res.status(404).json({ success: false, message: 'Membership not found.' });
+    const membership = await prisma.membership.update({
+      where: { id: req.params.id },
+      data: { isActive: false }
+    });
     res.json({ success: true, message: 'Membership deactivated.' });
   } catch (error) {
     next(error);
@@ -74,10 +92,10 @@ exports.deleteMembership = async (req, res, next) => {
 // @desc    Assign a membership to a member
 // @route   PATCH /api/memberships/assign
 // @access  Private/Admin
-exports.assignMembership = async (req, res, next) => {
+export const assignMembership = async (req, res, next) => {
   try {
     const { userId, membershipId, startDate } = req.body;
-    const membership = await Membership.findById(membershipId);
+    const membership = await prisma.membership.findUnique({ where: { id: membershipId } });
     if (!membership) return res.status(404).json({ success: false, message: 'Membership not found.' });
 
     const start = startDate ? new Date(startDate) : new Date();
@@ -85,11 +103,15 @@ exports.assignMembership = async (req, res, next) => {
     if (membership.billingCycle === 'yearly') end.setFullYear(end.getFullYear() + 1);
     else end.setMonth(end.getMonth() + 1);
 
-    const user = await User.findByIdAndUpdate(
-      userId,
-      { membership: membershipId, membershipStartDate: start, membershipEndDate: end },
-      { new: true }
-    ).populate('membership', 'name price billingCycle');
+    const user = await prisma.user.update({
+      where: { id: userId },
+      data: {
+        membershipId,
+        membershipStartDate: start,
+        membershipEndDate: end
+      },
+      include: { membership: { select: { name: true, price: true, billingCycle: true } } }
+    });
 
     if (!user) return res.status(404).json({ success: false, message: 'User not found.' });
 
