@@ -1,12 +1,12 @@
-const express = require('express');
-const {
+import express from 'express';
+import {
   getBookings,
   getBooking,
   createBooking,
   cancelBooking,
   updateBookingStatus,
-} = require('../controllers/bookingController');
-const { protect, authorize } = require('../middleware/auth');
+} from '../controllers/bookingController.js';
+import { protect, authorize } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -18,4 +18,4 @@ router.post('/', createBooking);
 router.patch('/:id/cancel', cancelBooking);
 router.patch('/:id/status', authorize('admin'), updateBookingStatus);
 
-module.exports = router;
+export default router;

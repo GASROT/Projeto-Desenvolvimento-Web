@@ -1,21 +1,22 @@
-const express = require('express');
-const {
+import express from 'express';
+import {
   getResources,
   getResource,
   createResource,
   updateResource,
   deleteResource,
-} = require('../controllers/resourceController');
-const { protect, authorize } = require('../middleware/auth');
+} from '../controllers/resourceController.js';
+import { protect, authorize } from '../middleware/auth.js';
 
 const router = express.Router();
 
-router.use(protect);
-
+// Public — anyone can view resources
 router.get('/', getResources);
 router.get('/:id', getResource);
-router.post('/', authorize('admin'), createResource);
-router.put('/:id', authorize('admin'), updateResource);
-router.delete('/:id', authorize('admin'), deleteResource);
 
-module.exports = router;
+// Admin only
+router.post('/', protect, authorize('admin'), createResource);
+router.put('/:id', protect, authorize('admin'), updateResource);
+router.delete('/:id', protect, authorize('admin'), deleteResource);
+
+export default router;

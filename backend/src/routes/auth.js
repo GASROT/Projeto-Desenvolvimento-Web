@@ -1,7 +1,7 @@
-const express = require('express');
-const { body } = require('express-validator');
-const { register, login, getMe, updateMe } = require('../controllers/authController');
-const { protect } = require('../middleware/auth');
+import express from 'express';
+import { body } from 'express-validator';
+import { register, login, getMe, updateMe } from '../controllers/authController.js';
+import { protect } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -22,4 +22,4 @@ router.post('/login', loginRules, login);
 router.get('/me', protect, getMe);
 router.put('/me', protect, updateMe);
 
-module.exports = router;
+export default router;

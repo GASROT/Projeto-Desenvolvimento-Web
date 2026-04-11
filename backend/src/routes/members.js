@@ -1,12 +1,12 @@
-const express = require('express');
-const {
+import express from 'express';
+import {
   getMembers,
   getMemberDirectory,
   getMember,
   updateMember,
   toggleMemberStatus,
-} = require('../controllers/memberController');
-const { protect, authorize } = require('../middleware/auth');
+} from '../controllers/memberController.js';
+import { protect, authorize } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -21,4 +21,4 @@ router.get('/:id', authorize('admin'), getMember);
 router.put('/:id', authorize('admin'), updateMember);
 router.patch('/:id/toggle-status', authorize('admin'), toggleMemberStatus);
 
-module.exports = router;
+export default router;

@@ -1,13 +1,13 @@
-const express = require('express');
-const {
+import express from 'express';
+import {
   getMemberships,
   getMembership,
   createMembership,
   updateMembership,
   deleteMembership,
   assignMembership,
-} = require('../controllers/membershipController');
-const { protect, authorize } = require('../middleware/auth');
+} from '../controllers/membershipController.js';
+import { protect, authorize } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -21,4 +21,4 @@ router.put('/:id', protect, authorize('admin'), updateMembership);
 router.delete('/:id', protect, authorize('admin'), deleteMembership);
 router.patch('/assign', protect, authorize('admin'), assignMembership);
 
-module.exports = router;
+export default router;
