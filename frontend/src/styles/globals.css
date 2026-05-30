@@ -1,0 +1,50 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 222 80% 98%;
+    --foreground: 220 13% 18%;
+    --card: 0 0% 100%;
+    --card-foreground: 220 13% 18%;
+    --primary: 220 98% 44%;    /* Azul principal */
+    --primary-foreground: 220 100% 99%;
+    --secondary: 220 86% 92%;  /* Azul claro */
+    --secondary-foreground: 220 69% 24%;
+    --muted: 222 20% 94%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+    --accent: 221 83% 89%;
+    --accent-foreground: 222 83% 20%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 220 38% 84%;
+    --input: 220 38% 84%;
+    --ring: 220 98% 44%;
+    --radius: 0.75rem;
+  }
+  body {
+    @apply bg-[hsl(var(--background))] text-[hsl(var(--foreground))];
+    font-family: 'Inter', Arial, sans-serif;
+  }
+}
+
+@layer components {}
+
+.glass-panel {
+  background: rgba(255, 255, 255, 0.7);
+  color: #222;
+  backdrop-filter: blur(10px);
+  border-radius: 1rem;
+  border: 1px solid hsl(var(--border));
+  box-shadow: 0 4px 24px rgba(0,0,0,0.07);
+  padding: 2rem;
+}
+@media (prefers-color-scheme: dark) {
+  .glass-panel {
+    background: rgba(20,20,20,.35)!important;
+    color: #f5f5fa;
+    border-color: #292929;
+  }
+}
+

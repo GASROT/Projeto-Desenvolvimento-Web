@@ -14,9 +14,10 @@ const router = express.Router();
 router.get('/', getResources);
 router.get('/:id', getResource);
 
+router.post('/', createResource);
+router.delete('/:id', deleteResource);
+
 // Admin only
-router.post('/', protect, authorize('admin'), createResource);
 router.put('/:id', protect, authorize('admin'), updateResource);
-router.delete('/:id', protect, authorize('admin'), deleteResource);
 
 export default router;

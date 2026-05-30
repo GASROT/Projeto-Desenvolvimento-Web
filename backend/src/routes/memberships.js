@@ -15,10 +15,11 @@ const router = express.Router();
 router.get('/', getMemberships);
 router.get('/:id', getMembership);
 
+router.post('/', createMembership);
+router.delete('/:id', deleteMembership);
+
 // Admin only
-router.post('/', protect, authorize('admin'), createMembership);
 router.put('/:id', protect, authorize('admin'), updateMembership);
-router.delete('/:id', protect, authorize('admin'), deleteMembership);
 router.patch('/assign', protect, authorize('admin'), assignMembership);
 
 export default router;
